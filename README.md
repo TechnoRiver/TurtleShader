@@ -14,9 +14,17 @@ Beyond procedural geometry and surface maps, the shader implements a full cinema
 
 ## Screenshots
 
-| Close-up: Voronoi Scales & Wet Clearcoat | Low Angle: Volumetric God Rays & Plastron |
+| Voronoi scales and wet clearcoat | God rays across the plastron |
 | :---: | :---: |
-| ![Head close-up showing procedural Voronoi scales, glossy eye clearcoat, and carapace scutes](images/head-voronoi-closeup.png) | ![Low-angle view of the plastron belly scutes, flippers, bubbles, and volumetric god rays](images/plastron-godrays.png) |
+| ![Close view of the turtle's head, glossy eye, and iridescent Voronoi shell over sunlit sand](images/head-voronoi-closeup.png) | ![Low angle of the turtle gliding through volumetric god rays, plastron lit from above](images/plastron-godrays.png) |
+
+## Neural render
+
+Ten seconds of the hero swim, recorded in the app's neural rendering mode. Each frame is raymarched, then upscaled to 1280×720 with ONNX Real-ESRGAN at 24 fps.
+
+<video src="https://github.com/user-attachments/assets/d63574b2-1413-43c1-9208-0732cae67761" controls></video>
+
+The same file is in the repository at [`videos/neural-render-10s.mp4`](videos/neural-render-10s.mp4).
 
 ## Parametric SDF Sculpting (Live Controls)
 
