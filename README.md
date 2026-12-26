@@ -38,3 +38,7 @@ The standalone webapp runs directly from disk (`file://`) with no build step or 
 1. Open `index.html` in a modern desktop browser (Chrome, Edge, Safari, or Firefox with WebGL enabled).
 2. Drag to orbit, scroll to zoom, double-click to reset the camera, press `Space` to pause/resume, and press `H` to toggle the HUD.
 3. Switch between the **Scene** tab (camera presets, live resolution, raymarch quality, swim speed, and offline video recording) and the **Turtle SDF** tab (live geometry and Voronoi sculpting plus **Reset Shape**).
+
+## License
+
+This project is licensed under the [MIT License](LICENSE). Bundled third-party files keep their own licenses, including Three.js and ONNX Runtime Web, which are also MIT.
