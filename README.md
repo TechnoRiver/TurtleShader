@@ -2,19 +2,8 @@
 
 ## Neural render
 
-<table>
-<tr>
-<td width="640">
 
-https://github.com/user-attachments/assets/bff2c3ab-75f2-49a7-8971-7160cda177ea
 
-</td>
-</tr>
-</table>
-
-Ten seconds of the hero swim, recorded in the app's neural rendering mode. Each frame is raymarched, then upscaled to 1280×720 with ONNX Real-ESRGAN at 24 fps. Use the player controls to play, pause, and scrub.
-
-The same clip is stored in the repo as [`videos/neural-render-10s.mp4`](videos/neural-render-10s.mp4).
 
 ![Ocean Sea Turtle swimming over sunlit seabed caustics](images/hero-swimming.png)
 
@@ -29,6 +18,20 @@ Every single pixel in this project is computed from **pure mathematical function
 Beyond procedural geometry and surface maps, the shader implements a full cinematic underwater rendering pipeline in real time. **Volumetric rendering** drives 18-step jittered 3D diagonal god rays using Henyey-Greenstein phase scattering and Interleaved Gradient Noise, layered with exponential Beer-Lambert depth absorption, multi-layer procedural marine snow bokeh, and sparse rising 3D oblate air bubbles. **Volumetric subsurface scattering (SSS)** transmits warm underwater sunlight softly through thinner flipper edges and skin folds. Surface shading combines dual-lobe GGX physically-based specular highlights with Schlick Fresnel, wet clearcoat and Snell's window reflections, raymarched soft shadows, macro ambient occlusion, micro-cavity AO tucked inside Voronoi scute seams and neck pleats, and specular occlusion. Overhead, animated **RGB chromatic underwater caustics** project across both the swimming turtle and a multi-octave FBM coral-sand and ridged-rock seabed, all finished through **ACES Filmic tonemapping** and subtle cinema vignetting.
 
 ## Screenshots
+
+<table>
+<tr>
+<td width="600">
+
+https://github.com/user-attachments/assets/bff2c3ab-75f2-49a7-8971-7160cda177ea
+
+</td>
+</tr>
+</table>
+
+Ten seconds of the hero swim, recorded in the app's neural rendering mode. Each frame is raymarched, then upscaled to 1280×720 with ONNX Real-ESRGAN at 24 fps. Use the player controls to play, pause, and scrub.
+
+The same clip is stored in the repo as [`videos/neural-render-10s.mp4`](videos/neural-render-10s.mp4).
 
 | Voronoi scales and wet clearcoat | God rays across the plastron |
 | :---: | :---: |
