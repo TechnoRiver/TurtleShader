@@ -2,9 +2,9 @@
 
 ## Neural render
 
-Ten seconds of the hero swim, recorded in the app's neural rendering mode. Each frame is raymarched, then upscaled to 1280×720 with ONNX Real-ESRGAN at 24 fps. The player has play, pause, and scrub controls.
+https://github.com/user-attachments/assets/bff2c3ab-75f2-49a7-8971-7160cda177ea
 
-<video src="https://github.com/user-attachments/assets/d83580f2-a6b9-4407-9564-e7f3cb0dbc8e" controls></video>
+Ten seconds of the hero swim, recorded in the app's neural rendering mode. Each frame is raymarched, then upscaled to 1280×720 with ONNX Real-ESRGAN at 24 fps. Use the player controls to play, pause, and scrub.
 
 The same clip is stored in the repo as [`videos/neural-render-10s.mp4`](videos/neural-render-10s.mp4).
 
