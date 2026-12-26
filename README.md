@@ -1,5 +1,13 @@
 # Ocean Sea Turtle — Pure-Math 3D SDF Shader
 
+## Neural render
+
+Ten seconds of the hero swim, recorded in the app's neural rendering mode. Each frame is raymarched, then upscaled to 1280×720 with ONNX Real-ESRGAN at 24 fps. The player has play, pause, and scrub controls.
+
+<video src="https://github.com/user-attachments/assets/d83580f2-a6b9-4407-9564-e7f3cb0dbc8e" controls></video>
+
+The same clip is stored in the repo as [`videos/neural-render-10s.mp4`](videos/neural-render-10s.mp4).
+
 ![Ocean Sea Turtle swimming over sunlit seabed caustics](images/hero-swimming.png)
 
 > **This is not a video, and there isn't a single 3D polygon mesh or image texture anywhere in this scene — it is a real-time 3D shader.**
@@ -17,14 +25,6 @@ Beyond procedural geometry and surface maps, the shader implements a full cinema
 | Voronoi scales and wet clearcoat | God rays across the plastron |
 | :---: | :---: |
 | ![Close view of the turtle's head, glossy eye, and iridescent Voronoi shell over sunlit sand](images/head-voronoi-closeup.png) | ![Low angle of the turtle gliding through volumetric god rays, plastron lit from above](images/plastron-godrays.png) |
-
-## Neural render
-
-Ten seconds of the hero swim, recorded in the app's neural rendering mode. Each frame is raymarched, then upscaled to 1280×720 with ONNX Real-ESRGAN at 24 fps.
-
-<video src="https://github.com/user-attachments/assets/d63574b2-1413-43c1-9208-0732cae67761" controls></video>
-
-The same file is in the repository at [`videos/neural-render-10s.mp4`](videos/neural-render-10s.mp4).
 
 ## Parametric SDF Sculpting (Live Controls)
 
