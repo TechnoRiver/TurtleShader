@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Ocean Sea Turtle — ONNX Neural Super-Resolution Shader</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #071422 0%, #02060c 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: #e6f4fa;
+    display: flex; align-items: center; justify-content: center;
+    user-select: none; -webkit-user-select: none;
+  }
+
+  #stage-frame {
+    position: relative;
+    width: min(92vw, 640px);
+    aspect-ratio: 16 / 9;
+    max-height: 86vh;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(110, 200, 235, 0.24);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72), 0 0 40px rgba(14, 115, 165, 0.18);
+    background: #021224;
+    transition: border-radius 0.25s ease;
+  }
+  #stage-frame.full-mode {
+    width: 100vw; height: 100vh; max-height: 100vh;
+    aspect-ratio: auto; border-radius: 0; border: none; box-shadow: none;
+  }
+
+  #canvas-container {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    cursor: grab;
+  }
+  #canvas-container:active { cursor: grabbing; }
+  #canvas-container canvas {
+    display: block; width: 100% !important; height: 100% !important;
+  }
+
+  /* Neural Preview Overlay (Before / After toggle) */
+  #preview-overlay {
+    position: absolute; inset: 0; z-index: 16;
+    display: none; background: #021224;
+  }
+  #preview-overlay.visible { display: block; }
+  #preview-canvas {
+    display: block; width: 100%; height: 100%; object-fit: contain;
+  }
+  .preview-bar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 17; display: flex; align-items: center; gap: 8px;
+    background: rgba(3, 18, 36, 0.82);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(120, 210, 240, 0.34);
+    border-radius: 999px; padding: 6px 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  }
+  .preview-badge {
+    font-size: 10.5px; font-weight: 600; color: #8fe6ff;
+    padding: 0 6px; letter-spacing: 0.02em;
+  }
+  .preview-btn {
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(130, 215, 245, 0.25);
+    color: #dff5fd; border-radius: 999px;
+    padding: 4px 11px; font-size: 10.5px; font-weight: 500;
+    cursor: pointer; transition: all 0.16s;
+  }
+  .preview-btn.active {
+    background: rgba(56, 185, 232, 0.35);
+    border-color: rgba(130, 225, 255, 0.72);
+    color: #ffffff;
+  }
+  .preview-btn:hover { background: rgba(56, 185, 232, 0.24); }
+
+  /* Top-right action bar (Record + Controls) */
+  .top-bar {
+    position: fixed; top: 14px; right: 14px; z-index: 30;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .hud-toggle {
+    background: rgba(3, 18, 34, 0.68);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(120, 210, 240, 0.28);
+    color: #d8f2fc;
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.03em;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .hud-toggle:hover {
+    background: rgba(8, 38, 66, 0.85);
+    border-color: rgba(140, 225, 250, 0.56);
+  }
+  .hud-toggle.rec-pill {
+    border-color: rgba(255, 110, 120, 0.48);
+    color: #ffdce0;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .hud-toggle.rec-pill:hover {
+    background: rgba(120, 22, 34, 0.72);
+    border-color: rgba(255, 130, 140, 0.78);
+  }
+  .hud-toggle.rec-pill.recording {
+    background: rgba(190, 32, 46, 0.85);
+    border-color: rgba(255, 160, 168, 0.9);
+    color: #fff;
+  }
+  .rec-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #ff4d5a; display: inline-block;
+  }
+  .recording .rec-dot {
+    animation: pulseDot 1s infinite ease-in-out;
+  }
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+  }
+
+  .hud-panel {
+    position: fixed; top: 52px; right: 14px; z-index: 29;
+    width: 270px;
+    max-height: calc(100vh - 72px);
+    overflow-y: auto;
+    background: rgba(3, 18, 36, 0.76);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(120, 210, 240, 0.24);
+    border-radius: 12px;
+    padding: 13px 14px;
+    box-shadow: 0 12px 32px rgba(0, 6, 16, 0.62);
+    transition: none;
+  }
+  .hud-panel.collapsed {
+    opacity: 0; pointer-events: none; transform: translateY(-8px);
+  }
+  .hud-title {
+    font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
+    color: #bceeff; margin-bottom: 10px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .hud-badge {
+    font-size: 9px; font-weight: 500;
+    color: #7cd8f5; background: rgba(70, 190, 230, 0.16);
+    padding: 2px 7px; border-radius: 999px;
+  }
+  .hud-section {
+    border-top: 1px solid rgba(120, 210, 240, 0.16);
+    margin-top: 10px; padding-top: 10px;
+  }
+  .hud-row { margin-bottom: 9px; }
+  .hud-row:last-child { margin-bottom: 0; }
+  .hud-label {
+    font-size: 10.5px; color: rgba(205, 238, 250, 0.8);
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 4px;
+  }
+  .btn-group { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .btn-group-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .btn-group-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .hud-btn {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(130, 215, 245, 0.2);
+    color: #dff5fd;
+    border-radius: 7px;
+    padding: 5px 5px;
+    font-size: 10.5px; font-weight: 500;
+    cursor: pointer; transition: all 0.16s;
+  }
+  .hud-btn:hover:not(:disabled) {
+    background: rgba(70, 190, 235, 0.22);
+    border-color: rgba(130, 220, 250, 0.5);
+  }
+  .hud-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .hud-btn.active {
+    background: rgba(56, 185, 232, 0.34);
+    border-color: rgba(130, 225, 255, 0.72);
+    color: #ffffff;
+  }
+  .hud-btn.primary {
+    background: rgba(34, 155, 210, 0.38);
+    border-color: rgba(110, 220, 255, 0.65);
+    color: #ffffff; font-weight: 600;
+  }
+  .hud-btn.danger {
+    background: rgba(196, 40, 56, 0.48);
+    border-color: rgba(255, 130, 145, 0.75);
+    color: #ffffff; font-weight: 600;
+  }
+  .hud-input {
+    width: 68px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(130, 215, 245, 0.28);
+    color: #eef9ff; border-radius: 6px;
+    padding: 3px 6px; font-size: 11px; text-align: right;
+    outline: none;
+  }
+  .hud-input:focus { border-color: #7cd8f5; }
+  .hud-slider {
+    width: 100%; accent-color: #4cc9f0; cursor: pointer;
+  }
+  .hud-tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    margin: 0 0 10px; padding: 3px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(130, 215, 245, 0.18);
+    border-radius: 8px;
+  }
+  .hud-tab {
+    background: transparent; border: 1px solid transparent;
+    color: rgba(220, 244, 252, 0.78);
+    border-radius: 6px; padding: 5px 6px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .hud-tab.active {
+    background: rgba(76, 201, 240, 0.22);
+    border-color: rgba(124, 216, 245, 0.45);
+    color: #f3fcff;
+  }
+  .hud-tab-panel.hidden { display: none; }
+  #sdfTab .hud-row { margin-bottom: 5px; }
+  #sdfTab .hud-label { margin-bottom: 1px; }
+  #sdfTab .hud-slider { height: 14px; }
+  .sdf-mini {
+    font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #8fdcf4; margin: 8px 0 6px;
+  }
+  .sdf-mini:first-child { margin-top: 0; }
+  .neural-status {
+    font-size: 10px; color: #9be8ff;
+    background: rgba(45, 165, 215, 0.14);
+    border: 1px solid rgba(110, 210, 245, 0.22);
+    border-radius: 7px; padding: 5px 8px;
+    margin-bottom: 8px; line-height: 1.35;
+  }
+  .progress-wrap {
+    display: none; margin-top: 8px;
+    background: rgba(2, 12, 24, 0.7);
+    border: 1px solid rgba(120, 210, 240, 0.22);
+    border-radius: 8px; padding: 7px 8px;
+  }
+  .progress-wrap.visible { display: block; }
+  .progress-track {
+    width: 100%; height: 6px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden; margin: 5px 0;
+  }
+  .progress-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #38b9e8, #70f0d8);
+    transition: width 0.12s linear;
+  }
+  .progress-meta {
+    font-size: 9.8px; color: rgba(210, 242, 255, 0.85);
+    display: flex; justify-content: space-between;
+  }
+  .hud-hint {
+    margin-top: 9px; font-size: 9.5px;
+    color: rgba(185, 226, 242, 0.62);
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+
+<div id="stage-frame">
+  <div id="canvas-container"></div>
+
+  <!-- Interactive Before / After Neural Preview Overlay -->
+  <div id="preview-overlay">
+    <canvas id="preview-canvas"></canvas>
+    <div class="preview-bar">
+      <span class="preview-badge" id="previewLabel">ONNX Real-ESRGAN 4x</span>
+      <button class="preview-btn" id="previewBeforeBtn">Before (Raw)</button>
+      <button class="preview-btn active" id="previewAfterBtn">After (Neural SR)</button>
+      <button class="preview-btn" id="previewCloseBtn">Close &times;</button>
+    </div>
+  </div>
+
+
+</div>
+
+  <!-- Top-right Action Bar -->
+  <div class="top-bar" id="topBar">
+    <button class="hud-toggle rec-pill" id="topRecordBtn" title="Open Neural Render & Record">
+      <span class="rec-dot"></span><span id="topRecordText">Record</span>
+    </button>
+    <button class="hud-toggle" id="hudToggle">Controls (H)</button>
+  </div>
+
+  <!-- HUD Panel -->
+  <div class="hud-panel collapsed" id="hudPanel">
+    <div class="hud-title">
+      <span>Ocean Sea Turtle</span>
+      <span class="hud-badge">GLSL + ONNX</span>
+    </div>
+
+    <div class="hud-tabs" role="tablist">
+      <button class="hud-tab active" id="tabScene" data-tab="scene" type="button">Scene</button>
+      <button class="hud-tab" id="tabSdf" data-tab="sdf" type="button">Turtle SDF</button>
+    </div>
+
+    <div class="hud-tab-panel" id="sceneTab">
+
+    <div class="hud-row">
+      <div class="btn-group">
+        <button class="hud-btn active" id="playPauseBtn">Pause</button>
+        <button class="hud-btn" id="resetCamBtn">Reset View</button>
+      </div>
+    </div>
+
+    <div class="hud-row">
+      <div class="hud-label"><span>Swim Speed</span><span id="speedVal">1.10x</span></div>
+      <input class="hud-slider" id="speedSlider" type="range" min="0.25" max="2.20" step="0.05" value="1.10" />
+    </div>
+
+    <div class="hud-row">
+      <div class="hud-label"><span>Camera Preset</span></div>
+      <div class="btn-group">
+        <button class="hud-btn preset-btn active" data-preset="hero">Tracking</button>
+        <button class="hud-btn preset-btn" data-preset="low">Low Rays</button>
+        <button class="hud-btn preset-btn" data-preset="side">Side Glide</button>
+        <button class="hud-btn preset-btn" data-preset="closeup">Head &amp; Collar</button>
+      </div>
+    </div>
+
+    <div class="hud-row">
+      <div class="hud-label"><span>Live Resolution</span><span id="resVal">960&times;540</span></div>
+      <div class="btn-group-5">
+        <button class="hud-btn res-btn" data-res="640x360">360p</button>
+        <button class="hud-btn res-btn" data-res="854x480">480p</button>
+        <button class="hud-btn res-btn active" data-res="960x540">540p</button>
+        <button class="hud-btn res-btn" data-res="1280x720">720p</button>
+        <button class="hud-btn res-btn" data-res="full">Full</button>
+      </div>
+    </div>
+
+    <div class="hud-row">
+      <div class="hud-label"><span>Canvas Size</span><span id="canvasSizeVal">Compact</span></div>
+      <div class="btn-group" style="grid-template-columns: repeat(4, 1fr);">
+        <button class="hud-btn canvas-btn active" data-canvas="compact">Compact</button>
+        <button class="hud-btn canvas-btn" data-canvas="medium">Medium</button>
+        <button class="hud-btn canvas-btn" data-canvas="large">Large</button>
+        <button class="hud-btn canvas-btn" data-canvas="fill">Fill</button>
+      </div>
+    </div>
+
+    <div class="hud-row">
+      <div class="hud-label"><span>Raymarch Quality</span></div>
+      <div class="btn-group-3">
+        <button class="hud-btn qual-btn" data-qual="0">Fast</button>
+        <button class="hud-btn qual-btn" data-qual="1">Balanced</button>
+        <button class="hud-btn qual-btn active" data-qual="2">High</button>
+      </div>
+    </div>
+
+    <!-- Neural Render & Offline Record Section -->
+    <div class="hud-section" id="neuralSection">
+      <div class="hud-title" style="margin-bottom:7px;">
+        <span>Neural Render &amp; Record</span>
+        <span class="hud-badge" id="backendBadge">WASM SIMD</span>
+      </div>
+
+      <div class="neural-status" id="neuralStatus">
+        Model: Real-ESRGAN-General-x4v3 (ONNX, 4 parts) &middot; Ready on demand
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label">
+          <span>Duration (sec)</span>
+          <input class="hud-input" id="recDuration" type="number" min="2" max="120" step="1" value="10" />
+        </div>
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label"><span>Frame Rate (FPS)</span></div>
+        <div class="btn-group-3">
+          <button class="hud-btn fps-btn" data-fps="15">15 fps</button>
+          <button class="hud-btn fps-btn" data-fps="24">24 fps</button>
+          <button class="hud-btn fps-btn active" data-fps="30">30 fps</button>
+        </div>
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label"><span>Neural Output</span></div>
+        <div class="btn-group">
+          <button class="hud-btn sr-out-btn active" data-out="960x540">540p (4 tiles)</button>
+          <button class="hud-btn sr-out-btn" data-out="1280x720">720p HD (6 tiles)</button>
+        </div>
+      </div>
+
+      <div class="hud-row">
+        <div class="hud-label">
+          <span>Neural SR (ONNX)</span>
+          <button class="hud-btn active" id="neuralToggleBtn" style="padding:3px 10px;">ON</button>
+        </div>
+      </div>
+
+      <div class="hud-row">
+        <div class="btn-group">
+          <button class="hud-btn" id="previewNeuralBtn">Preview 1 Frame</button>
+          <button class="hud-btn primary" id="recordMovieBtn">Record Movie</button>
+        </div>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-meta">
+          <span id="progressFrameText">Frame 0 / 720</span>
+          <span id="progressEtaText">ETA --</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="progressDetailText">Initializing ONNX...</span>
+          <span id="progressElapsedText">0s</span>
+        </div>
+      </div>
+    </div>
+
+    </div>
+
+    <div class="hud-tab-panel hidden" id="sdfTab">
+      <div class="sdf-mini">Shell Shape</div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Shell Dome</span><span id="shellDomeVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="shellDome" type="range" min="0.55" max="1.45" step="0.01" value="1.00" />
+      </div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Shell Area</span><span id="shellAreaVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="shellArea" type="range" min="0.68" max="1.28" step="0.01" value="1.00" />
+      </div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Shell Length</span><span id="shellLengthVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="shellLength" type="range" min="0.78" max="1.25" step="0.01" value="1.00" />
+      </div>
+
+      <div class="sdf-mini">Flippers</div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Front Flipper Size</span><span id="flipperSizeVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="flipperSize" type="range" min="0.65" max="1.40" step="0.01" value="1.00" />
+      </div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Front Flipper Curve</span><span id="flipperCurveVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="flipperCurve" type="range" min="0.40" max="1.70" step="0.01" value="1.00" />
+      </div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Rear Flipper Size</span><span id="rearFlipperSizeVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="rearFlipperSize" type="range" min="0.60" max="1.45" step="0.01" value="1.00" />
+      </div>
+
+      <div class="sdf-mini">Head, Snout &amp; Eyes</div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Snout Shape</span><span id="snoutShapeVal">0.00</span></div>
+        <input class="hud-slider sdf-slider" id="snoutShape" type="range" min="-0.45" max="0.55" step="0.01" value="0.00" />
+      </div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Eye Spacing / Width</span><span id="eyeSpacingVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="eyeSpacing" type="range" min="0.75" max="1.30" step="0.01" value="1.00" />
+      </div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Eye Forward / Height</span><span id="eyeForwardVal">0.00</span></div>
+        <input class="hud-slider sdf-slider" id="eyeForward" type="range" min="-0.35" max="0.35" step="0.01" value="0.00" />
+      </div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Head Size</span><span id="headSizeVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="headSize" type="range" min="0.75" max="1.30" step="0.01" value="1.00" />
+      </div>
+
+      <div class="sdf-mini">Shell Voronoi Pattern</div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Voronoi Scale</span><span id="voronoiScaleVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="voronoiScale" type="range" min="0.55" max="1.80" step="0.01" value="1.00" />
+      </div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Voronoi Jitter</span><span id="voronoiJitterVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="voronoiJitter" type="range" min="0.15" max="1.35" step="0.01" value="1.00" />
+      </div>
+      <div class="hud-row">
+        <div class="hud-label"><span>Voronoi Depth</span><span id="voronoiDepthVal">1.00</span></div>
+        <input class="hud-slider sdf-slider" id="voronoiDepth" type="range" min="0.30" max="1.80" step="0.01" value="1.00" />
+      </div>
+      <div class="hud-row">
+        <button class="hud-btn" id="resetShapeBtn" type="button" style="width:100%;">Reset Shape</button>
+      </div>
+    </div>
+
+    <div class="hud-hint">
+      Drag to orbit &middot; Scroll to zoom &middot; Double-click to reset &middot; Space to pause &middot; H to toggle HUD
+    </div>
+  </div>
+<!-- 100% Zero-Server Local Scripts (file:// safe, zero fetch/CORS!) -->
+<script src="three.min.js"></script>
+<script src="ort.wasm.min.js"></script>
+<script src="ort-wasm-runtime.js"></script>
+<script src="ort-wasm-part-1.js"></script>
+<script src="ort-wasm-part-2.js"></script>
+<script src="ort-wasm-part-3.js"></script>
+<script src="ort-wasm-part-4.js"></script>
+<script src="mp4-muxer.js"></script>
+<script src="webm-muxer.js"></script>
+<script src="model-part-1.js"></script>
+<script src="model-part-2.js"></script>
+<script src="model-part-3.js"></script>
+<script src="model-part-4.js"></script>
+<script src="shader-source.js"></script>
+<script src="neural-sr.js"></script>
+
+<script>
+(function () {
+  "use strict";
+
+  const VERT_SHADER = window.__TURTLE_VERT_GLSL__;
+  const FRAG_SHADER = window.__TURTLE_FRAG_GLSL__;
+
+  const PRESETS = {
+    hero:    { yaw: -1.02, pitch: 0.40, dist: 4.05, target: [0.00, -0.18, 0.10], fov: 46.0 },
+    low:     { yaw: 0.80, pitch: -0.02, dist: 3.95, target: [0.00, -0.06, 0.14], fov: 45.0 },
+    side:    { yaw: 1.50, pitch:  0.16, dist: 4.35, target: [0.00, -0.22, 0.10], fov: 45.0 },
+    closeup: { yaw: 0.68, pitch:  0.06, dist: 1.92, target: [0.00,  0.10, 0.96], fov: 42.0 }
+  };
+
+  const RES_MODES = {
+    "640x360":  { w: 640,  h: 360,  full: false },
+    "854x480":  { w: 854,  h: 480,  full: false },
+    "960x540":  { w: 960,  h: 540,  full: false },
+    "1280x720": { w: 1280, h: 720,  full: false },
+    "full":     { w: 0,    h: 0,    full: true  }
+  };
+
+  const SR_OUTPUTS = {
+    "960x540":  { srcW: 240, srcH: 135, outW: 960,  outH: 540  },
+    "1280x720": { srcW: 320, srcH: 180, outW: 1280, outH: 720  }
+  };
+
+  const state = {
+    paused: false,
+    simTime: 1.15,
+    swimSpeed: 1.10,
+    quality: 2,
+    resMode: "960x540",
+    yaw: PRESETS.hero.yaw,
+    pitch: PRESETS.hero.pitch,
+    dist: PRESETS.hero.dist,
+    target: PRESETS.hero.target.slice(),
+    fov: PRESETS.hero.fov,
+    tYaw: PRESETS.hero.yaw,
+    tPitch: PRESETS.hero.pitch,
+    tDist: PRESETS.hero.dist,
+    tTarget: PRESETS.hero.target.slice(),
+    tFov: PRESETS.hero.fov,
+    // Neural & Record state
+    recFps: 30,
+    canvasSize: "compact",
+    srOutput: "960x540",
+    useNeuralSR: true,
+    busy: false,
+    cancelRequested: false,
+    lastRecordingInfo: null
+  };
+
+  const stageFrame = document.getElementById("stage-frame");
+  const container  = document.getElementById("canvas-container");
+  const resValEl   = document.getElementById("resVal");
+
+  const renderer = new THREE.WebGLRenderer({
+    antialias: false,
+    alpha: false,
+    powerPreference: "high-performance",
+    preserveDrawingBuffer: true
+  });
+  renderer.setClearColor(0x021224, 1);
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+  const uniforms = {
+    uTime:      { value: state.simTime },
+    uResolution:{ value: new THREE.Vector2(960, 540) },
+    uCamPos:    { value: new THREE.Vector3() },
+    uCamTarget: { value: new THREE.Vector3() },
+    uCamFov:    { value: state.fov },
+    uSwimSpeed: { value: state.swimSpeed },
+    uQuality:   { value: state.quality },
+    uShellDome:       { value: 1.0 },
+    uShellArea:       { value: 1.0 },
+    uShellLength:     { value: 1.0 },
+    uFlipperSize:     { value: 1.0 },
+    uFlipperCurve:    { value: 1.0 },
+    uRearFlipperSize: { value: 1.0 },
+    uSnoutShape:      { value: 0.0 },
+    uEyeSpacing:      { value: 1.0 },
+    uEyeForward:      { value: 0.0 },
+    uHeadSize:        { value: 1.0 },
+    uVoronoiScale:    { value: 1.0 },
+    uVoronoiJitter:   { value: 1.0 },
+    uVoronoiDepth:    { value: 1.0 }
+  };
+
+  const material = new THREE.ShaderMaterial({
+    vertexShader: VERT_SHADER,
+    fragmentShader: FRAG_SHADER,
+    uniforms: uniforms,
+    depthTest: false,
+    depthWrite: false
+  });
+
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  scene.add(quad);
+
+  function setShaderSize(rw, rh) {
+    renderer.setPixelRatio(1);
+    renderer.setSize(rw, rh, false);
+    uniforms.uResolution.value.set(rw, rh);
+  }
+
+  const CANVAS_SIZES = {
+    compact: "min(92vw, 640px)",
+    medium:  "min(94vw, 960px)",
+    large:   "min(96vw, 1280px)",
+    fill:    "96vw"
+  };
+
+  function applyCanvasSize() {
+    if (stageFrame.classList.contains("full-mode")) return;
+    stageFrame.style.width = CANVAS_SIZES[state.canvasSize] || CANVAS_SIZES.compact;
+    const label = document.getElementById("canvasSizeVal");
+    if (label) label.textContent = state.canvasSize.charAt(0).toUpperCase() + state.canvasSize.slice(1);
+  }
+
+  function applyResolution() {
+    const cfg = RES_MODES[state.resMode] || RES_MODES["960x540"];
+    stageFrame.classList.toggle("full-mode", cfg.full);
+    if (cfg.full) stageFrame.style.width = "";
+    else applyCanvasSize();
+
+    let rw, rh;
+    if (cfg.full) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      rw = Math.round(window.innerWidth * dpr);
+      rh = Math.round(window.innerHeight * dpr);
+    } else {
+      rw = cfg.w;
+      rh = cfg.h;
+    }
+    setShaderSize(rw, rh);
+    resValEl.textContent = rw + "×" + rh;
+  }
+  window.addEventListener("resize", function () {
+    if (state.resMode === "full" && !state.busy) applyResolution();
+  });
+  applyResolution();
+
+  function applyPreset(name, instant) {
+    const p = PRESETS[name] || PRESETS.hero;
+    state.tYaw = p.yaw;
+    state.tPitch = p.pitch;
+    state.tDist = p.dist;
+    state.tTarget = p.target.slice();
+    state.tFov = p.fov;
+    if (instant) {
+      state.yaw = p.yaw;
+      state.pitch = p.pitch;
+      state.dist = p.dist;
+      state.target = p.target.slice();
+      state.fov = p.fov;
+    }
+    document.querySelectorAll(".preset-btn").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.preset === name);
+    });
+  }
+
+  // Orbit & zoom pointer controls
+  let dragging = false;
+  let lastX = 0, lastY = 0;
+
+  container.addEventListener("pointerdown", function (e) {
+    if (state.busy) return;
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    container.setPointerCapture(e.pointerId);
+  });
+  container.addEventListener("pointermove", function (e) {
+    if (!dragging || state.busy) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    state.tYaw -= dx * 0.0065;
+    state.tPitch = Math.max(-0.55, Math.min(1.28, state.tPitch + dy * 0.0055));
+  });
+  container.addEventListener("pointerup", function (e) {
+    dragging = false;
+    try { container.releasePointerCapture(e.pointerId); } catch (_) {}
+  });
+  container.addEventListener("wheel", function (e) {
+    if (state.busy) return;
+    e.preventDefault();
+    state.tDist = Math.max(1.65, Math.min(7.5, state.tDist * (1.0 + e.deltaY * 0.0009)));
+  }, { passive: false });
+  container.addEventListener("dblclick", function () {
+    if (!state.busy) applyPreset("hero", false);
+  });
+
+  // HUD Elements
+  const topBar           = document.getElementById("topBar");
+  const topRecordBtn     = document.getElementById("topRecordBtn");
+  const topRecordText    = document.getElementById("topRecordText");
+  const hudToggle        = document.getElementById("hudToggle");
+  const hudPanel         = document.getElementById("hudPanel");
+  const playPauseBtn     = document.getElementById("playPauseBtn");
+  const resetCamBtn      = document.getElementById("resetCamBtn");
+  const speedSlider      = document.getElementById("speedSlider");
+  const speedVal         = document.getElementById("speedVal");
+  const neuralStatusEl   = document.getElementById("neuralStatus");
+  const backendBadgeEl   = document.getElementById("backendBadge");
+  const recDurationEl    = document.getElementById("recDuration");
+  const neuralToggleBtn  = document.getElementById("neuralToggleBtn");
+  const previewNeuralBtn = document.getElementById("previewNeuralBtn");
+  const recordMovieBtn   = document.getElementById("recordMovieBtn");
+  const progressWrap     = document.getElementById("progressWrap");
+  const progressFill     = document.getElementById("progressFill");
+  const progressFrameEl  = document.getElementById("progressFrameText");
+  const progressEtaEl    = document.getElementById("progressEtaText");
+  const progressDetailEl = document.getElementById("progressDetailText");
+  const progressElapEl   = document.getElementById("progressElapsedText");
+
+  // Preview Overlay Elements
+  const previewOverlay   = document.getElementById("preview-overlay");
+  const previewCanvas    = document.getElementById("preview-canvas");
+  const previewLabel     = document.getElementById("previewLabel");
+  const previewBeforeBtn = document.getElementById("previewBeforeBtn");
+  const previewAfterBtn  = document.getElementById("previewAfterBtn");
+  const previewCloseBtn  = document.getElementById("previewCloseBtn");
+
+  // Offscreen work canvases for neural SR & offline movie recording
+  const lowResCanvas = document.createElement("canvas");
+  const neuralOutCanvas = document.createElement("canvas");
+  const beforePreviewCanvas = document.createElement("canvas");
+  const neuralSR = new window.TurtleNeuralSR();
+
+  function toggleHud() { hudPanel.classList.toggle("collapsed"); }
+  hudToggle.addEventListener("click", toggleHud);
+
+  topRecordBtn.addEventListener("click", function () {
+    if (state.busy) {
+      state.cancelRequested = true;
+      return;
+    }
+    hudPanel.classList.remove("collapsed");
+    document.getElementById("neuralSection").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+
+  function setPaused(val) {
+    state.paused = !!val;
+    playPauseBtn.textContent = state.paused ? "Play" : "Pause";
+    playPauseBtn.classList.toggle("active", !state.paused);
+  }
+  playPauseBtn.addEventListener("click", function () { setPaused(!state.paused); });
+  resetCamBtn.addEventListener("click", function () { applyPreset("hero", false); });
+
+  speedSlider.addEventListener("input", function () {
+    state.swimSpeed = parseFloat(speedSlider.value);
+    speedVal.textContent = state.swimSpeed.toFixed(2) + "x";
+    uniforms.uSwimSpeed.value = state.swimSpeed;
+  });
+
+  document.querySelectorAll(".preset-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () { applyPreset(btn.dataset.preset, false); });
+  });
+
+  
+  const SDF_CONTROLS = [
+    { id: "shellDome", uniform: "uShellDome", valueId: "shellDomeVal", def: 1 },
+    { id: "shellArea", uniform: "uShellArea", valueId: "shellAreaVal", def: 1 },
+    { id: "shellLength", uniform: "uShellLength", valueId: "shellLengthVal", def: 1 },
+    { id: "flipperSize", uniform: "uFlipperSize", valueId: "flipperSizeVal", def: 1 },
+    { id: "flipperCurve", uniform: "uFlipperCurve", valueId: "flipperCurveVal", def: 1 },
+    { id: "rearFlipperSize", uniform: "uRearFlipperSize", valueId: "rearFlipperSizeVal", def: 1 },
+    { id: "snoutShape", uniform: "uSnoutShape", valueId: "snoutShapeVal", def: 0 },
+    { id: "eyeSpacing", uniform: "uEyeSpacing", valueId: "eyeSpacingVal", def: 1 },
+    { id: "eyeForward", uniform: "uEyeForward", valueId: "eyeForwardVal", def: 0 },
+    { id: "headSize", uniform: "uHeadSize", valueId: "headSizeVal", def: 1 },
+    { id: "voronoiScale", uniform: "uVoronoiScale", valueId: "voronoiScaleVal", def: 1 },
+    { id: "voronoiJitter", uniform: "uVoronoiJitter", valueId: "voronoiJitterVal", def: 1 },
+    { id: "voronoiDepth", uniform: "uVoronoiDepth", valueId: "voronoiDepthVal", def: 1 }
+  ];
+
+  function applySdfControl(ctrl, value) {
+    const n = Number(value);
+    uniforms[ctrl.uniform].value = n;
+    const input = document.getElementById(ctrl.id);
+    const label = document.getElementById(ctrl.valueId);
+    if (input) input.value = String(n);
+    if (label) label.textContent = n.toFixed(2);
+  }
+
+  function resetTurtleShape() {
+    SDF_CONTROLS.forEach(function (ctrl) { applySdfControl(ctrl, ctrl.def); });
+    renderer.render(scene, camera);
+  }
+
+  SDF_CONTROLS.forEach(function (ctrl) {
+    const input = document.getElementById(ctrl.id);
+    input.addEventListener("input", function () {
+      applySdfControl(ctrl, input.value);
+      renderer.render(scene, camera);
+    });
+  });
+
+  document.getElementById("resetShapeBtn").addEventListener("click", resetTurtleShape);
+
+  document.querySelectorAll(".hud-tab").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll(".hud-tab").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      document.getElementById("sceneTab").classList.toggle("hidden", tab !== "scene");
+      document.getElementById("sdfTab").classList.toggle("hidden", tab !== "sdf");
+    });
+  });
+
+  document.querySelectorAll(".res-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.resMode = btn.dataset.res;
+      document.querySelectorAll(".res-btn").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      if (!state.busy) applyResolution();
+    });
+  });
+
+  document.querySelectorAll(".canvas-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.canvasSize = btn.dataset.canvas;
+      document.querySelectorAll(".canvas-btn").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      applyCanvasSize();
+    });
+  });
+
+  document.querySelectorAll(".qual-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.quality = parseInt(btn.dataset.qual, 10);
+      uniforms.uQuality.value = state.quality;
+      document.querySelectorAll(".qual-btn").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+    });
+  });
+
+  document.querySelectorAll(".fps-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.recFps = parseInt(btn.dataset.fps, 10);
+      document.querySelectorAll(".fps-btn").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+    });
+  });
+
+  document.querySelectorAll(".sr-out-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.srOutput = btn.dataset.out;
+      document.querySelectorAll(".sr-out-btn").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+    });
+  });
+
+  neuralToggleBtn.addEventListener("click", function () {
+    state.useNeuralSR = !state.useNeuralSR;
+    neuralToggleBtn.textContent = state.useNeuralSR ? "ON" : "OFF";
+    neuralToggleBtn.classList.toggle("active", state.useNeuralSR);
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (document.activeElement === recDurationEl) return;
+    if (e.code === "Space") { e.preventDefault(); setPaused(!state.paused); }
+    if (e.key === "h" || e.key === "H") toggleHud();
+  });
+
+  function updateCameraUniforms() {
+    const cx = state.target[0] + state.dist * Math.cos(state.pitch) * Math.sin(state.yaw);
+    const cy = state.target[1] + state.dist * Math.sin(state.pitch);
+    const cz = state.target[2] + state.dist * Math.cos(state.pitch) * Math.cos(state.yaw);
+    uniforms.uCamPos.value.set(cx, cy, cz);
+    uniforms.uCamTarget.value.set(state.target[0], state.target[1], state.target[2]);
+    uniforms.uCamFov.value = state.fov;
+  }
+
+  // Render one deterministic shader frame at (rw, rh) and copy into target2DCanvas
+  function renderShaderToCanvas(timeSec, rw, rh, target2DCanvas) {
+    setShaderSize(rw, rh);
+    uniforms.uTime.value = timeSec;
+    updateCameraUniforms();
+    renderer.render(scene, camera);
+
+    if (target2DCanvas.width !== rw || target2DCanvas.height !== rh) {
+      target2DCanvas.width = rw;
+      target2DCanvas.height = rh;
+    }
+    const ctx = target2DCanvas.getContext("2d");
+    ctx.drawImage(renderer.domElement, 0, 0, rw, rh);
+  }
+
+  function showPreviewCanvas(mode) {
+    const src = mode === "before" ? beforePreviewCanvas : neuralOutCanvas;
+    previewCanvas.width = src.width;
+    previewCanvas.height = src.height;
+    const ctx = previewCanvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, 0, 0, src.width, src.height);
+    previewBeforeBtn.classList.toggle("active", mode === "before");
+    previewAfterBtn.classList.toggle("active", mode === "after");
+    previewLabel.textContent = mode === "before"
+      ? "Before: Raw Shader (" + lowResCanvas.width + "×" + lowResCanvas.height + " bilinear)"
+      : "After: ONNX Real-ESRGAN 4x (" + neuralOutCanvas.width + "×" + neuralOutCanvas.height + ")";
+  }
+
+  previewBeforeBtn.addEventListener("click", function () { showPreviewCanvas("before"); });
+  previewAfterBtn.addEventListener("click", function () { showPreviewCanvas("after"); });
+  previewCloseBtn.addEventListener("click", function () {
+    previewOverlay.classList.remove("visible");
+  });
+
+  function formatSec(s) {
+    if (!isFinite(s) || s < 0) return "--";
+    if (s < 60) return Math.round(s) + "s";
+    const m = Math.floor(s / 60);
+    const r = Math.round(s % 60);
+    return m + "m " + (r < 10 ? "0" : "") + r + "s";
+  }
+
+  // ---- PREVIEW 1 NEURAL FRAME ----
+  async function previewNeuralFrame() {
+    if (state.busy) return null;
+    state.busy = true;
+    state.cancelRequested = false;
+    const wasPaused = state.paused;
+    setPaused(true);
+
+    previewNeuralBtn.disabled = true;
+    recordMovieBtn.disabled = true;
+    progressWrap.classList.add("visible");
+    progressFill.style.width = "0%";
+    progressFrameEl.textContent = "Preview Frame";
+    progressEtaEl.textContent = "";
+    progressElapEl.textContent = "0s";
+
+    const cfg = SR_OUTPUTS[state.srOutput] || SR_OUTPUTS["960x540"];
+    const t0 = performance.now();
+
+    try {
+      await neuralSR.init(function (msg) {
+        neuralStatusEl.textContent = "ONNX: " + msg;
+        progressDetailEl.textContent = msg;
+      });
+      backendBadgeEl.textContent = neuralSR.backend;
+
+      // Render raw low-res shader frame
+      progressDetailEl.textContent = "Rendering shader (" + cfg.srcW + "×" + cfg.srcH + ")...";
+      renderShaderToCanvas(state.simTime, cfg.srcW, cfg.srcH, lowResCanvas);
+
+      // Prepare bilinear "Before" comparison canvas at full output resolution
+      beforePreviewCanvas.width = cfg.outW;
+      beforePreviewCanvas.height = cfg.outH;
+      const bCtx = beforePreviewCanvas.getContext("2d");
+      bCtx.imageSmoothingEnabled = true;
+      bCtx.imageSmoothingQuality = "high";
+      bCtx.drawImage(lowResCanvas, 0, 0, cfg.outW, cfg.outH);
+
+      // Run ONNX Real-ESRGAN tiled super-resolution
+      const srStart = performance.now();
+      const info = await neuralSR.upscaleCanvas(lowResCanvas, neuralOutCanvas, {
+        onTileProgress: function (done, total) {
+          const pct = Math.round((done / total) * 100);
+          progressFill.style.width = pct + "%";
+          progressDetailEl.textContent = "ONNX tile " + done + " / " + total;
+          progressElapEl.textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s";
+        },
+        isCancelled: function () { return state.cancelRequested; }
+      });
+      const srMs = Math.round(performance.now() - srStart);
+
+      neuralStatusEl.textContent = "Real-ESRGAN x4v3 (" + neuralSR.backend + ") · " + srMs + " ms/frame";
+      progressDetailEl.textContent = "Done (" + srMs + " ms)";
+      previewOverlay.classList.add("visible");
+      showPreviewCanvas("after");
+
+      return {
+        srcWidth: cfg.srcW,
+        srcHeight: cfg.srcH,
+        outWidth: info.width,
+        outHeight: info.height,
+        tiles: info.tiles,
+        inferenceMs: srMs,
+        backend: neuralSR.backend,
+        modelName: neuralSR.modelName
+      };
+    } catch (err) {
+      if (String(err && err.message) !== "CANCELLED") {
+        neuralStatusEl.textContent = "Error: " + String(err);
+        throw err;
+      }
+      return null;
+    } finally {
+      applyResolution();
+      renderer.render(scene, camera);
+      previewNeuralBtn.disabled = false;
+      recordMovieBtn.disabled = false;
+      state.busy = false;
+      if (!wasPaused && !previewOverlay.classList.contains("visible")) setPaused(false);
+    }
+  }
+
+  previewNeuralBtn.addEventListener("click", function () {
+    previewNeuralFrame();
+  });
+
+  // ---- EXACT-FPS OFFLINE MOVIE RECORDER (WebCodecs MP4/WebM + MediaRecorder fallback) ----
+  async function chooseWebCodecsFormat(width, height, fps) {
+    if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") {
+      return null;
+    }
+    const candidates = [
+      // H.264 MP4 (native on M1 Mac Chrome & Safari 16.4+)
+      { container: "mp4", ext: "mp4", mime: "video/mp4", muxerCodec: "avc", codec: "avc1.640028" },
+      { container: "mp4", ext: "mp4", mime: "video/mp4", muxerCodec: "avc", codec: "avc1.4d002a" },
+      { container: "mp4", ext: "mp4", mime: "video/mp4", muxerCodec: "avc", codec: "avc1.42001f" },
+      // VP9 / VP8 WebM (native on Chromium / Linux / Firefox)
+      { container: "webm", ext: "webm", mime: "video/webm", muxerCodec: "V_VP9", codec: "vp09.00.10.08" },
+      { container: "webm", ext: "webm", mime: "video/webm", muxerCodec: "V_VP8", codec: "vp8" }
+    ];
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      try {
+        const support = await VideoEncoder.isConfigSupported({
+          codec: c.codec,
+          width: width,
+          height: height,
+          bitrate: width >= 1280 ? 10_000_000 : 8_000_000,
+          framerate: fps
+        });
+        if (support && support.supported) return c;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1500);
+  }
+
+  async function recordOfflineMovie(opts = {}) {
+    if (state.busy) {
+      state.cancelRequested = true;
+      return null;
+    }
+
+    const durationSec = Math.max(1, Math.min(120, Number(opts.durationSec != null ? opts.durationSec : recDurationEl.value) || 30));
+    const fps = Number(opts.fps != null ? opts.fps : state.recFps) || 24;
+    const useSR = opts.useNeuralSR != null ? !!opts.useNeuralSR : state.useNeuralSR;
+    const autoDownload = opts.autoDownload !== false;
+    const cfg = SR_OUTPUTS[opts.srOutput || state.srOutput] || SR_OUTPUTS["960x540"];
+    const totalFrames = Math.max(1, Math.round(durationSec * fps));
+
+    state.busy = true;
+    state.cancelRequested = false;
+    const wasPaused = state.paused;
+    setPaused(true);
+    previewOverlay.classList.remove("visible");
+
+    previewNeuralBtn.disabled = true;
+    recordMovieBtn.textContent = "Cancel";
+    recordMovieBtn.classList.remove("primary");
+    recordMovieBtn.classList.add("danger");
+    topRecordBtn.classList.add("recording");
+    topRecordText.textContent = "Stop";
+
+    progressWrap.classList.add("visible");
+    progressFill.style.width = "0%";
+    progressFrameEl.textContent = "Frame 0 / " + totalFrames;
+    progressEtaEl.textContent = "ETA --";
+    progressElapEl.textContent = "0s";
+
+    const startTimeSec = state.simTime;
+    const wallStart = performance.now();
+    const outW = cfg.outW;
+    const outH = cfg.outH;
+
+    // Dedicated recording canvas (even dimensions guaranteed: 960x540 or 1280x720)
+    const recCanvas = document.createElement("canvas");
+    recCanvas.width = outW;
+    recCanvas.height = outH;
+    const recCtx = recCanvas.getContext("2d");
+
+    try {
+      if (useSR) {
+        await neuralSR.init(function (msg) {
+          neuralStatusEl.textContent = "ONNX: " + msg;
+          progressDetailEl.textContent = msg;
+        });
+        backendBadgeEl.textContent = neuralSR.backend;
+      }
+
+      const fmt = await chooseWebCodecsFormat(outW, outH, fps);
+      let blob = null;
+      let ext = "webm";
+      let codecUsed = "MediaRecorder";
+
+      if (fmt) {
+        ext = fmt.ext;
+        codecUsed = fmt.codec + " (" + fmt.container.toUpperCase() + ")";
+        let muxer;
+        if (fmt.container === "mp4") {
+          muxer = new Mp4Muxer.Muxer({
+            target: new Mp4Muxer.ArrayBufferTarget(),
+            video: { codec: fmt.muxerCodec, width: outW, height: outH },
+            fastStart: "in-memory"
+          });
+        } else {
+          muxer = new WebMMuxer.Muxer({
+            target: new WebMMuxer.ArrayBufferTarget(),
+            video: { codec: fmt.muxerCodec, width: outW, height: outH, frameRate: fps }
+          });
+        }
+
+        let encodeError = null;
+        const encoder = new VideoEncoder({
+          output: function (chunk, meta) {
+            muxer.addVideoChunk(chunk, meta);
+          },
+          error: function (e) {
+            encodeError = e;
+          }
+        });
+
+        encoder.configure({
+          codec: fmt.codec,
+          width: outW,
+          height: outH,
+          bitrate: outW >= 1280 ? 10_000_000 : 8_000_000,
+          framerate: fps
+        });
+
+        const frameDurationUs = Math.round(1_000_000 / fps);
+        let totalInferMs = 0;
+
+        for (let f = 0; f < totalFrames; f++) {
+          if (state.cancelRequested) throw new Error("CANCELLED");
+          if (encodeError) throw encodeError;
+
+          const t = startTimeSec + f / fps;
+          state.simTime = t;
+
+          if (useSR) {
+            renderShaderToCanvas(t, cfg.srcW, cfg.srcH, lowResCanvas);
+            const tInf0 = performance.now();
+            await neuralSR.upscaleCanvas(lowResCanvas, neuralOutCanvas, {
+              onTileProgress: function (done, tot) {
+                progressDetailEl.textContent = "Neural tile " + done + "/" + tot + " (" + codecUsed + ")";
+              },
+              isCancelled: function () { return state.cancelRequested; }
+            });
+            totalInferMs += performance.now() - tInf0;
+            recCtx.drawImage(neuralOutCanvas, 0, 0, outW, outH);
+          } else {
+            renderShaderToCanvas(t, outW, outH, recCanvas);
+          }
+
+          // Encode exact-timestamp frame (zero wall-clock drift!)
+          const vf = new VideoFrame(recCanvas, {
+            timestamp: f * frameDurationUs,
+            duration: frameDurationUs
+          });
+          encoder.encode(vf, { keyFrame: f % (fps * 2) === 0 });
+          vf.close();
+
+          const elapsedSec = (performance.now() - wallStart) / 1000;
+          const doneFrames = f + 1;
+          const pct = (doneFrames / totalFrames) * 100;
+          const etaSec = (elapsedSec / doneFrames) * (totalFrames - doneFrames);
+
+          progressFill.style.width = pct.toFixed(1) + "%";
+          progressFrameEl.textContent = "Frame " + doneFrames + " / " + totalFrames;
+          progressEtaEl.textContent = "ETA " + formatSec(etaSec);
+          progressElapEl.textContent = formatSec(elapsedSec);
+          if (!useSR) progressDetailEl.textContent = "Encoding " + codecUsed;
+
+          // Keep encoder queue healthy and UI responsive
+          if (encoder.encodeQueueSize > 8) {
+            await new Promise(function (r) { setTimeout(r, 15); });
+          } else {
+            await new Promise(function (r) { requestAnimationFrame(r); });
+          }
+        }
+
+        progressDetailEl.textContent = "Finalizing " + fmt.ext.toUpperCase() + "...";
+        await encoder.flush();
+        encoder.close();
+        muxer.finalize();
+
+        blob = new Blob([muxer.target.buffer], { type: fmt.mime });
+        const avgMs = useSR ? Math.round(totalInferMs / totalFrames) : 0;
+        neuralStatusEl.textContent =
+          "Recorded " + totalFrames + " frames (" + (blob.size / 1024).toFixed(1) + " KB " + fmt.ext.toUpperCase() + ")" +
+          (useSR ? " · " + avgMs + " ms/frame" : "");
+      } else {
+        // Fallback: MediaRecorder
+        const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+          ? "video/webm;codecs=vp9"
+          : "video/webm;codecs=vp8";
+        const stream = recCanvas.captureStream(0);
+        const track = stream.getVideoTracks()[0];
+        const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 9_000_000 });
+        const chunks = [];
+        recorder.ondataavailable = function (e) { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        const stopped = new Promise(function (resolve) { recorder.onstop = resolve; });
+        recorder.start();
+
+        for (let f = 0; f < totalFrames; f++) {
+          if (state.cancelRequested) { recorder.stop(); throw new Error("CANCELLED"); }
+          const t = startTimeSec + f / fps;
+          state.simTime = t;
+          if (useSR) {
+            renderShaderToCanvas(t, cfg.srcW, cfg.srcH, lowResCanvas);
+            await neuralSR.upscaleCanvas(lowResCanvas, neuralOutCanvas, {
+              isCancelled: function () { return state.cancelRequested; }
+            });
+            recCtx.drawImage(neuralOutCanvas, 0, 0, outW, outH);
+          } else {
+            renderShaderToCanvas(t, outW, outH, recCanvas);
+          }
+          if (track && typeof track.requestFrame === "function") track.requestFrame();
+          await new Promise(function (r) { setTimeout(r, Math.round(1000 / fps)); });
+        }
+        recorder.stop();
+        await stopped;
+        blob = new Blob(chunks, { type: "video/webm" });
+      }
+
+      const filename = "ocean-turtle-neural-" + durationSec + "s." + ext;
+      if (autoDownload && blob) {
+        triggerBlobDownload(blob, filename);
+      }
+
+      const resultInfo = {
+        filename: filename,
+        mime: blob.type,
+        bytes: blob.size,
+        frames: totalFrames,
+        fps: fps,
+        width: outW,
+        height: outH,
+        useNeuralSR: useSR,
+        codec: codecUsed,
+        elapsedMs: Math.round(performance.now() - wallStart)
+      };
+      state.lastRecordingInfo = resultInfo;
+      progressDetailEl.textContent = "Saved " + filename + " (" + (blob.size / 1024).toFixed(1) + " KB)";
+      return resultInfo;
+    } catch (err) {
+      if (String(err && err.message) === "CANCELLED") {
+        progressDetailEl.textContent = "Recording cancelled.";
+        neuralStatusEl.textContent = "Recording cancelled.";
+        return null;
+      }
+      neuralStatusEl.textContent = "Record error: " + String(err);
+      throw err;
+    } finally {
+      applyResolution();
+      renderer.render(scene, camera);
+      previewNeuralBtn.disabled = false;
+      recordMovieBtn.textContent = "Record Movie";
+      recordMovieBtn.classList.remove("danger");
+      recordMovieBtn.classList.add("primary");
+      topRecordBtn.classList.remove("recording");
+      topRecordText.textContent = "Record";
+      state.busy = false;
+      state.cancelRequested = false;
+      if (!wasPaused) setPaused(false);
+    }
+  }
+
+  recordMovieBtn.addEventListener("click", function () {
+    recordOfflineMovie();
+  });
+
+  // Main real-time render loop
+  let prevMs = performance.now();
+  function animate(nowMs) {
+    requestAnimationFrame(animate);
+    const dt = Math.min((nowMs - prevMs) * 0.001, 0.05);
+    prevMs = nowMs;
+
+    if (state.busy) return;
+
+    if (!state.paused) state.simTime += dt;
+
+    const k = 1.0 - Math.exp(-dt * 8.5);
+    state.yaw   += (state.tYaw   - state.yaw)   * k;
+    state.pitch += (state.tPitch - state.pitch) * k;
+    state.dist  += (state.tDist  - state.dist)  * k;
+    state.fov   += (state.tFov   - state.fov)   * k;
+    for (let i = 0; i < 3; i++) {
+      state.target[i] += (state.tTarget[i] - state.target[i]) * k;
+    }
+
+    uniforms.uTime.value = state.simTime;
+    updateCameraUniforms();
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(animate);
+
+  // Clean public/verification hooks
+  window.__TURTLE_APP__ = {
+    setPaused: setPaused,
+    setTime: function (t) {
+      state.simTime = t;
+      uniforms.uTime.value = t;
+      updateCameraUniforms();
+      renderer.render(scene, camera);
+    },
+    setQuality: function (q) {
+      state.quality = q;
+      uniforms.uQuality.value = q;
+      renderer.render(scene, camera);
+    },
+
+    setCameraOrbit: function (yaw, pitch, dist) {
+      state.yaw = state.tYaw = yaw;
+      state.pitch = state.tPitch = pitch;
+      if (dist) { state.dist = state.tDist = dist; }
+      updateCameraUniforms();
+      renderer.render(scene, camera);
+    },
+    setSdfControl: function (id, value) {
+      const ctrl = SDF_CONTROLS.find(function (c) { return c.id === id; });
+      if (ctrl) applySdfControl(ctrl, value);
+      renderer.render(scene, camera);
+    },
+    resetTurtleShape: resetTurtleShape,
+    getSdfUniforms: function () {
+      const out = {};
+      SDF_CONTROLS.forEach(function (ctrl) { out[ctrl.uniform] = uniforms[ctrl.uniform].value; });
+      return out;
+    },
+    setCameraPreset: function (name) {
+      applyPreset(name, true);
+      updateCameraUniforms();
+      renderer.render(scene, camera);
+    },
+    hideHud: function (hide) {
+      hudPanel.classList.toggle("collapsed", !!hide);
+      topBar.style.display = hide ? "none" : "flex";
+    },
+    previewNeuralFrame: previewNeuralFrame,
+    showPreviewMode: showPreviewCanvas,
+    closePreview: function () { previewOverlay.classList.remove("visible"); },
+    getBeforeDataUrl: function () { return beforePreviewCanvas.toDataURL("image/png"); },
+    getAfterDataUrl: function () { return neuralOutCanvas.toDataURL("image/png"); },
+    recordOfflineMovie: recordOfflineMovie
+  };
+})();
+</script>
+</body>
+</html>
