@@ -2,6 +2,8 @@
 
 [![Sea turtle swimming through open water, with fine growth lines on the shell and a school of fish in the background](images/pelagic-portrait.png)](videos/pelagic-swim.mp4)
 
+> **This is not a video. Every pixel is generated in real time using pure mathematical functions in GLSL. There isn't a single imported 3D polygon mesh, image texture, or precomputed geometry asset anywhere in the scene. The turtle itself is sculpted entirely from mathematical Signed Distance Functions (SDFs).**
+ 
 [Watch the Pelagic swim](videos/pelagic-swim.mp4) · [Watch the original and Pelagic side by side](videos/pelagic-comparison.mp4)
 
 An offline, procedural sea turtle study based on [TechnoRiver/TurtleShader](https://github.com/TechnoRiver/TurtleShader). The turtle, water, fish, seabed, light and movement are all evaluated from equations in GLSL. No images, textures, models, geometry files, ML weights or online services are used.
