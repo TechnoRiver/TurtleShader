@@ -8,7 +8,7 @@
 
 An offline, procedural sea turtle study based on [TechnoRiver/TurtleShader](https://github.com/TechnoRiver/TurtleShader). The turtle, water, fish, seabed, light and movement are all evaluated from equations in GLSL. No images, textures, models, geometry files, ML weights or online services are used.
 
-Back in **2019**, writing a detailed, organic 3D shader like this was a labor of love. Hand-crafting realistic anatomy, layered underwater lighting, caustics and surface detail purely from equations could take weeks of trial and error. **Grok Bot** created the original TurtleShader from a few prompts, a reference image and a reference video. **Astra 6.3** helped refine the turtle’s anatomy, shell, swimming motion and underwater lighting for the Pelagic update.
+Back in **2019**, writing a detailed, organic 3D shader like this was a labor of love. Hand-crafting realistic anatomy, layered underwater lighting, caustics and surface detail purely from equations could take weeks of trial and error — the kind of passion project a graphics programmer could only dream of pulling together in their spare time. Today  **Grok Bot** created the original TurtleShader from a few prompts, a reference image and a reference video. **Astra 6.3** helped refine the turtle’s anatomy, shell, swimming motion and underwater lighting for the Pelagic update.
 
 ## Advanced Rendering Features
 
